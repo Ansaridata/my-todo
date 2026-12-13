@@ -437,7 +437,6 @@
     <div class="modal-box">
       <h3>⚙️ Sync, Notifications & Import</h3>
 
-      <!-- 1. GitHub Auto-Sync -->
       <div class="fld">
         <label>☁️ GitHub Token (Auto-Sync to Ansaridata/my-todo/state.json)</label>
         <input id="ghTokenInput" type="password" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" />
@@ -448,18 +447,16 @@
         <button class="btn-sec" onclick="reqNotif()">🔔 Enable Alerts</button>
       </div>
 
-      <!-- 2. Microsoft To Do Importer -->
       <div class="info-box">
         <strong>📥 Microsoft To Do Import (Pending + Done):</strong><br>
         1. <strong>account.microsoft.com/privacy</strong> par jakar <em>To Do</em> data export (.zip) download karein.<br>
-        2. Zip extract karke andar ki <strong>.json</strong> ya <strong>.csv</strong> files neeche select karein (ek saath multiple files bhi select kar sakte hain).
+        2. Zip extract karke andar ki <strong>.json</strong> ya <strong>.csv</strong> files neeche select karein.
       </div>
       <div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;">
         <button class="btn-main" onclick="document.getElementById('msImportInput').click()">📥 Import MS To Do (.json / .csv)</button>
         <input id="msImportInput" type="file" accept=".json,.csv" multiple style="display:none" onchange="handleMsImport(event)" />
       </div>
 
-      <!-- 3. Backup & List Management -->
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button class="btn-sec" onclick="exportJsonBackup()">⬇️ Export Backup</button>
         <button class="btn-sec" onclick="document.getElementById('jsonRestoreInput').click()">⬆️ Restore Backup</button>
@@ -539,6 +536,7 @@
       if (dirty) state.lastModified = Date.now();
       localStorage.setItem(STATE_KEY, JSON.stringify(state));
       syncAndroidAlarms();
+      syncAndroidWidget();
       renderAll();
       if (dirty && localStorage.getItem(TOK_KEY)) {
         clearTimeout(syncTimer);
@@ -551,7 +549,7 @@
       return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
-    /* ================= ANDROID APK NATIVE BRIDGE ================= */
+    /* ================= ANDROID APK NATIVE BRIDGE (ALARMS + WIDGET) ================= */
     function syncAndroidAlarms() {
       if (!window.AndroidBridge) return;
       try {
@@ -568,6 +566,33 @@
         });
       } catch {}
     }
+
+    function syncAndroidWidget() {
+      if (!window.AndroidBridge || !window.AndroidBridge.updateWidgetData) return;
+      try {
+        const candidates = state.tasks
+          .filter(t => !t.completed && (t.scheduleDate || t.myDayDate))
+          .map(t => ({
+            id: t.id,
+            title: t.title,
+            scheduleDate: t.scheduleDate || '',
+            startTime: t.startTime || '',
+            timeLabel: t.startTime ? `${fmt12(t.startTime)} (${fmtDur(t.duration || 30)})` : '',
+            myDayDate: t.myDayDate || '',
+            remindMe: t.remindMe || ''
+          }));
+        window.AndroidBridge.updateWidgetData(JSON.stringify(candidates));
+      } catch {}
+    }
+
+    window.handleAndroidLaunch = function(action, taskId) {
+      if (action === 'quickadd') {
+        setTimeout(() => quickAddSplitTask(), 150);
+      } else if (taskId) {
+        const exists = state.tasks.some(t => t.id === taskId);
+        if (exists) setTimeout(() => openEditModal(taskId), 150);
+      }
+    };
 
     /* ================= VIEW & DRAWER ================= */
     function setView(mode) {
@@ -697,13 +722,11 @@
       const hasToken = Boolean(localStorage.getItem(TOK_KEY));
       document.getElementById('syncBtn').style.display = hasToken ? 'inline-flex' : 'none';
 
-      // Header Date
       const selObj = parseYMD(selectedDate);
       const isTod = selectedDate === todayStr();
       document.getElementById('headerTitle').textContent = (isTod ? 'Today • ' : '') +
         selObj.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 
-      // Drawer Lists
       let dHtml = '';
       smartLists.forEach(sl => {
         const cnt = getFilteredTasks(sl.id).filter(t => sl.id === 'completed' ? true : !t.completed).length;
@@ -722,13 +745,11 @@
       });
       document.getElementById('drawerListContainer').innerHTML = dHtml;
 
-      // Bottom Filter Strip (Split View)
       const chips = [{ id: 'myday', label: '☀️ My Day' }, { id: 'all', label: '♾️ All' }, ...state.lists.map(l => ({ id: l.id, label: l.name }))];
       document.getElementById('bottomStrip').innerHTML = chips.map(c =>
         `<button class="strip-chip ${state.activeListId === c.id ? 'active' : ''}" dir="auto" onclick="selectList('${c.id}')">${esc(c.label)}</button>`
       ).join('');
 
-      // Active List Name
       const sObj = smartLists.find(s => s.id === state.activeListId);
       const cObj = state.lists.find(c => c.id === state.activeListId);
       const activeTitle = sObj ? `${sObj.icon} ${sObj.name}` : (cObj ? cObj.name : 'Tasks');
@@ -743,7 +764,6 @@
     }
 
     function renderSplitCalendar() {
-      // 1. Week Strip
       const selObj = parseYMD(selectedDate);
       const dow = (selObj.getDay() + 6) % 7;
       const mon = new Date(selObj); mon.setDate(selObj.getDate() - dow);
@@ -761,7 +781,6 @@
       }
       document.getElementById('weekStrip').innerHTML = wHtml;
 
-      // 2. Hours Grid
       let hHtml = '';
       for (let h = START_HOUR; h < END_HOUR; h++) {
         const ap = h >= 12 ? 'pm' : 'am';
@@ -770,7 +789,6 @@
       }
       document.getElementById('hoursLayer').innerHTML = hHtml;
 
-      // 3. Scheduled Blocks
       const dayBlocks = state.tasks.filter(t => t.scheduleDate === selectedDate && t.startTime);
       document.getElementById('blocksLayer').innerHTML = dayBlocks.map(t => {
         const startM = timeToMins(t.startTime);
@@ -787,7 +805,6 @@
         </div>`;
       }).join('');
 
-      // 4. Right Tasks Pane
       const rawTasks = getFilteredTasks(state.activeListId);
       const sorted = sortTasks(rawTasks, state.sortBy[state.activeListId] || 'remindAsc');
       document.getElementById('splitTasksList').innerHTML = sorted.map(t => `
@@ -835,7 +852,6 @@
       return Math.max(START_HOUR * 60, Math.min((END_HOUR * 60) - 15, Math.round(rawMins / 15) * 15));
     }
 
-    // 1. Drag Task from Right Pane onto Timeline
     function startTaskDrag(e, taskId) {
       e.preventDefault();
       const task = state.tasks.find(x => x.id === taskId);
@@ -886,7 +902,6 @@
       window.addEventListener('pointerup', onUp);
     }
 
-    // 2. Move Scheduled Block Up/Down
     function startBlockMove(e, taskId) {
       e.stopPropagation();
       const task = state.tasks.find(x => x.id === taskId);
@@ -923,7 +938,6 @@
       window.addEventListener('pointerup', onUp);
     }
 
-    // 3. Resize Block Bottom Handle for Duration
     function startBlockResize(e, taskId) {
       e.stopPropagation();
       e.preventDefault();
@@ -960,7 +974,7 @@
       state.tasks.unshift({
         id: 't_' + Date.now(), title: title.trim(),
         listId: isCustom ? state.activeListId : 'tasks',
-        myDayDate: state.activeListId === 'myday' ? todayStr() : '',
+        myDayDate: (state.activeListId === 'myday' || state.activeListId === 'all') ? todayStr() : '',
         important: false, completed: false, remindMe: '', dueDate: '',
         scheduleDate: '', startTime: '', duration: 30, notes: '', reminded: false, createdAt: Date.now()
       });
@@ -1290,7 +1304,9 @@
     // Init
     setInterval(checkAlarms, 10000);
     renderAll();
-    document.getElementById('timelinePane').scrollTop = 3 * HOUR_PX; // Scroll to 9 AM
+    syncAndroidAlarms();
+    syncAndroidWidget();
+    document.getElementById('timelinePane').scrollTop = 3 * HOUR_PX;
     if (localStorage.getItem(TOK_KEY)) syncWithGitHub(false);
   </script>
 </body>
