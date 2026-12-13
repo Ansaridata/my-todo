@@ -1,0 +1,15 @@
+{
+  "name": "My To Do & Calendar",
+  "short_name": "My To Do",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2564cf",
+  "icons": [
+    {
+      "src": "apk/src/main/res/drawable/ic_launcher.xml",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
